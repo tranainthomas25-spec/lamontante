@@ -18,7 +18,7 @@ export function libelle(c, dom, ext, sport) {
   const but = sport === 'basket' ? 'points' : 'buts';
   return { '1': `Victoire ${dom}`, '2': `Victoire ${ext}`, '1N': `${dom} ou match nul`, 'N2': `${ext} ou match nul`, '12': 'Pas de match nul',
     BO: 'Les deux équipes marquent', BN: 'Les deux équipes ne marquent pas toutes les deux' }[c]
-    || (c[0] === 'O' ? `Plus de ${v(c.slice(1))} ${but}` : c[0] === 'U' ? `Moins de ${v(c.slice(1))} ${but}`
+    || (c[0] === 'O' ? `Plus de ${v(c.slice(1))} ${c === 'O1.5' ? 'but' : but}` : c[0] === 'U' ? `Moins de ${v(c.slice(1))} ${but}`
       : `${c[0] === 'D' ? dom : ext} marque ${c.slice(1) === '0.5' ? 'au moins 1 but' : 'au moins 2 buts'}`);
 }
 

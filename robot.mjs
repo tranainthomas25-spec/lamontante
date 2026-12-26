@@ -190,7 +190,7 @@ function resultat(x) {
 async function main() {
   fs.mkdirSync('data', { recursive: true });
   const NOMS = { pronostats: foot, hoopradar: absents, pronohockey: hockey, pronobasket: basket, penaltygames: penalty, verybadtour: badminton };
-  for (const [k, f] of Object.entries(NOMS)) try { await f(); } catch (e) { SRC[k] = { etat: 'erreur', nb: 0, txt: 'Données injoignables pour le moment, nouvel essai dans une heure' }; console.log('échec', k, e.message); }
+  for (const [k, f] of Object.entries(NOMS)) try { await f(); } catch (e) { SRC[k] = { etat: 'erreur', nb: 0, txt: k === 'verybadtour' && /403/.test(e.message) ? 'Le site officiel du badminton refuse le robot : pas de paris badminton ici' : 'Données injoignables pour le moment, nouvel essai dans une heure' }; console.log('échec', k, e.message); }
   const anc = lire('data/jour.json', {}), histo = lire('data/histo.json', []);
   let paliers = anc.jour === JOUR ? anc.paliers : [];
   // le matin, si une grosse source est en panne, on attend le passage suivant avant de choisir
