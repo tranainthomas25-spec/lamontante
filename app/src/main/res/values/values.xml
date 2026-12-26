@@ -1,0 +1,2 @@
+<resources><string name="app_name">La Montante</string><color name="fond">#12161B</color>
+<string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://tranainthomas25-spec.github.io\"}}]</string></resources>
