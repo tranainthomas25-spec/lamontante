@@ -212,9 +212,13 @@ async function main() {
   const pris = new Set(paliers.map(p => p.id)), par = {};
   CAND.filter(c => !pris.has(c.id) && c.p >= 0.58 && c.p <= 0.8 && (!c.marche || Math.abs(c.marche - c.modele) <= 0.15)).sort((a, b) => Math.abs(a.p - CIBLE) - Math.abs(b.p - CIBLE)).forEach(c => { par[c.id] ||= c; });
   const nbS = {}, autres = Object.values(par).filter(c => (nbS[c.sport] = (nbS[c.sport] || 0) + 1) <= 6).slice(0, 18).sort((a, b) => (a.t || 9e15) - (b.t || 9e15)).map(cotes);
-  ecrire('data/jour.json', { maj: NOW, jour: JOUR, paliers, autres, sources: SRC }); ecrire('data/histo.json', histo.slice(-400));
+  // matchs très probables, à assembler par deux dans l'appli (combiné de 2 maximum) : un pari par match
+  const ps = {}; CAND.filter(c => c.t && c.p >= 0.74 && c.p <= 0.88 && c.n >= 100 && !EXCLUS.includes(c.lig) && (!c.marche || Math.abs(c.marche - c.modele) <= 0.12))
+    .sort((a, b) => Math.abs(a.p - 0.79) - (a.marche ? 0.03 : 0) - Math.abs(b.p - 0.79) + (b.marche ? 0.03 : 0)).forEach(c => { ps[c.id] ||= c; });
+  const nbC = {}, surs = Object.values(ps).filter(c => (nbC[c.sport] = (nbC[c.sport] || 0) + 1) <= 12).map(cotes);
+  ecrire('data/jour.json', { maj: NOW, jour: JOUR, paliers, autres, surs, sources: SRC }); ecrire('data/histo.json', histo.slice(-400));
   // résultats de tous les paris proposés (pour que l'appli règle aussi les « autres choix »)
-  const suivi = lire('data/suivi.json', []).filter(x => x.v > NOW - 6 * J); paliers.concat(autres).forEach(p => { if (!suivi.some(x => x.id === p.id && x.code === p.code)) suivi.push({ id: p.id, code: p.code, src: p.src, v: NOW }); });
+  const suivi = lire('data/suivi.json', []).filter(x => x.v > NOW - 6 * J); paliers.concat(autres, surs).forEach(p => { if (!suivi.some(x => x.id === p.id && x.code === p.code)) suivi.push({ id: p.id, code: p.code, src: p.src, v: NOW }); });
   suivi.forEach(resultat); ecrire('data/suivi.json', suivi);
   console.log(JOUR, 'candidats', CAND.length, '| paliers', paliers.map(p => `${p.pari} ${p.dom}-${p.ext} ${p.p} ${p.res || p.etat || ''}`), '| autres', autres.length); console.log(SRC);
 }
