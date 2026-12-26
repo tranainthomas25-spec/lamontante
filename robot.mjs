@@ -55,7 +55,7 @@ function propose(m, src, app, sport, lig, code, brut, et, fam, pourquoi, dur) {
 }
 
 /* ---------- PronoStats (+ les championnats de PenaltyGames) ---------- */
-const LIG = [['fra.1', 'Ligue 1'], ['fra.2', 'Ligue 2'], ['eng.1', 'Premier League'], ['eng.2', 'Championship'], ['eng.3', 'League One'], ['esp.1', 'Liga'], ['esp.2', 'Liga 2'], ['ita.1', 'Serie A'], ['ita.2', 'Serie B'],
+const LIG = [['fra.1', 'Ligue 1'], ['fra.2', 'Ligue 2'], ['eng.1', 'Premier League'], ['eng.2', 'Championship'], ['esp.1', 'Liga'], ['esp.2', 'Liga 2'], ['ita.1', 'Serie A'], ['ita.2', 'Serie B'],
   ['ger.1', 'Bundesliga'], ['ger.2', '2. Bundesliga'], ['por.1', 'Liga Portugal'], ['ned.1', 'Eredivisie'], ['bel.1', 'Pro League'], ['sco.1', 'Premiership (Écosse)'], ['tur.1', 'Süper Lig'], ['gre.1', 'Super League (Grèce)'],
   ['aut.1', 'Bundesliga (Autriche)'], ['den.1', 'Superliga (Danemark)'], ['ksa.1', 'Saudi Pro League'], ['aus.1', 'A-League'], ['mex.1', 'Liga MX'], ['jpn.1', 'J1 League'], ['uefa.champions', 'Ligue des champions'], ['uefa.europa', 'Ligue Europa'], ['uefa.europa.conf', 'Conference League'],
   ['nor.1', 'Eliteserien', 1], ['swe.1', 'Allsvenskan', 1], ['usa.1', 'MLS', 1], ['bra.1', 'Brasileirão', 1], ['arg.1', 'Liga Argentine', 1], ['col.1', 'Primera A (Colombie)', 1], ['chi.1', 'Primera (Chili)', 1]];
@@ -170,11 +170,13 @@ async function badminton() {
 }
 
 /* ---------- Choix des paliers ---------- */
+const EXCLUS = ['League One'];                         // championnats absents de Betclic
 const CIBLE = 0.68, MIN = 0.62, MAX = 0.76;            // cote attendue autour de 1,40 – 1,50
-export function choisir(cand) {
+export function choisir(cand, avec) {                  // avec : palier déjà fixé, à compléter
   const note = c => { let s = -Math.abs(c.p - CIBLE); if (c.marche) s += 0.04; if (c.n < 300) s -= 0.03; if (c.lig === 'Liiga') s -= 0.03;   // confirmé par le marché = mieux ; peu d'historique = moins bien
     const h = heureP(c.t); if (h >= 23 || h < 6) s -= 0.06; return s; };
   const ok = cand.filter(c => c.t && c.p >= MIN && c.p <= MAX && (!c.marche || Math.abs(c.marche - c.modele) <= 0.12) && c.n >= 30).map(c => ({ c, s: note(c) })).sort((x, y) => y.s - x.s).slice(0, 80);
+  if (avec) { const x = ok.find(({ c }) => c.id !== avec.id && (avec.t + (avec.dur + 10) * 60e3 <= c.t || c.t + (c.dur + 10) * 60e3 <= avec.t)); return x ? [x.c] : []; }
   if (!ok.length) return [];
   let best = null;                                     // le 2e palier ne commence qu'une fois le 1er fini
   for (const A of ok) for (const B of ok) if (A.c.t + (A.c.dur + 10) * 60e3 <= B.c.t && (!best || A.s + B.s > best.s)) best = { s: A.s + B.s, l: [A.c, B.c] };
@@ -191,11 +193,19 @@ async function main() {
   fs.mkdirSync('data', { recursive: true });
   const NOMS = { pronostats: foot, hoopradar: absents, pronohockey: hockey, pronobasket: basket, penaltygames: penalty, verybadtour: badminton };
   for (const [k, f] of Object.entries(NOMS)) try { await f(); } catch (e) { SRC[k] = { etat: 'erreur', nb: 0, txt: k === 'verybadtour' && /403/.test(e.message) ? 'Le site officiel du badminton refuse le robot : pas de paris badminton ici' : 'Données injoignables pour le moment, nouvel essai dans une heure' }; console.log('échec', k, e.message); }
-  const anc = lire('data/jour.json', {}), histo = lire('data/histo.json', []);
+  const anc = lire('data/jour.json', {}); let histo = lire('data/histo.json', []);
   let paliers = anc.jour === JOUR ? anc.paliers : [];
   // le matin, si une grosse source est en panne, on attend le passage suivant avant de choisir
   const attendre = heureP(NOW) >= 6 && heureP(NOW) < 10 && ['pronostats', 'pronohockey', 'pronobasket'].some(k => SRC[k].etat === 'erreur');
   if (!paliers.length && !attendre) { paliers = choisir(CAND).map(cotes); paliers.forEach((p, i) => { p.uid = `${JOUR}-${i + 1}`; histo.push({ uid: p.uid, jour: JOUR, id: p.id, src: p.src, sport: p.sport, lig: p.lig, t: p.t, dom: p.dom, ext: p.ext, code: p.code, pari: p.pari, p: p.p, attendue: p.attendue }); }); }
+  // un palier pas encore commencé dans un championnat exclu est remplacé
+  const mauvais = paliers.filter(p => EXCLUS.includes(p.lig) && p.t > NOW);
+  if (mauvais.length) {
+    paliers = paliers.filter(p => !mauvais.includes(p)); histo = histo.filter(h => !mauvais.some(p => p.uid === h.uid));
+    const neufs = (paliers.length ? choisir(CAND, paliers[0]) : choisir(CAND)).map(cotes);
+    neufs.forEach((p, i) => { p.uid = `${JOUR}-r${i + 1}`; histo.push({ uid: p.uid, jour: JOUR, id: p.id, src: p.src, sport: p.sport, lig: p.lig, t: p.t, dom: p.dom, ext: p.ext, code: p.code, pari: p.pari, p: p.p, attendue: p.attendue }); });
+    paliers = paliers.concat(neufs).sort((a, b) => a.t - b.t);
+  }
   histo.forEach(resultat);
   paliers.forEach(p => { const h = histo.find(x => x.uid === p.uid) || {}; if (h.res) { p.res = h.res; p.score = h.score; } const m = MATCHS[p.id]; if (m) p.etat = m.etat; });
   // autres choix possibles : le meilleur pari de chaque match, les plus solides d'abord, sports mélangés

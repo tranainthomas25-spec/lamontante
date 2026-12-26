@@ -64,7 +64,7 @@ const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&
 const eur = x => (Math.round(x * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €', sg = x => (x > 0 ? '+' : '') + eur(x);
 const ct = x => (+x).toFixed(2).replace('.', ','), pc = x => Math.round(x * 100) + ' %', r2 = x => Math.round(x * 100) / 100;
 const CLE = 'lamontante_v1', RAW = 'https://raw.githubusercontent.com/tranainthomas25-spec/lamontante/main/data/', ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
-let S = { m: [], x: 3, mise: 5, mode: 'reel', budget: 0, non: [] }; try { S = Object.assign(S, JSON.parse(localStorage.getItem(CLE))); } catch (e) { }
+let S = { m: [], x: 3, mise: 5, mode: 'reel', budget: 0, non: [], sans: [] }; try { S = Object.assign(S, JSON.parse(localStorage.getItem(CLE))); } catch (e) { }
 const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(S)); } catch (e) { alert("Le téléphone n'a pas pu enregistrer."); } };
 let D = null, HI = [], SU = [], tab = 'm', live = null, choisi = null, erreur = false;
 const now = () => Date.now(), jourDe = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(t - 6 * 36e5));
@@ -114,13 +114,13 @@ const fiche = (b, titre) => `<div class="li"><span class="mu pt">${titre}</span>
 const dejaJoues = () => S.m.flatMap(m => m.p), joueAuj = () => dejaJoues().filter(p => jourDe(p.le) === jourDe(now())).length;
 const dispo = () => D && D.jour === jourDe(now()) ? D.paliers.filter(b => !b.res && (!b.t || b.t > now()) && !dejaJoues().some(p => p.b.id === b.id)) : [];
 // cote trop basse : on passe au meilleur pari suivant, de préférence fini avant l'autre palier du jour
-const refuse = b => S.non.includes(b.id), solide = b => b.t && b.p >= .62 && b.p <= .76;
+const ligue = b => b.lig.split(' · ')[0], refuse = b => S.non.includes(b.id) || S.sans.includes(ligue(b)), solide = b => b.t && b.p >= .62 && b.p <= .76;
 function propose() {
   const p = dispo(), l = p.filter(b => !refuse(b)); if (!p.some(refuse) && l[0]) return l[0];
   const s = l[0], note = b => Math.abs(b.p - .68) + (s && b.t + (b.dur + 10) * 6e4 > s.t ? .2 : 0) + (b.lig === 'Liiga' ? .03 : 0);
   return autresDispo().filter(b => !refuse(b) && solide(b)).sort((a, b) => note(a) - note(b))[0] || s;
 }
-const autresDispo = () => D ? D.autres.filter(b => (!b.t || b.t > now()) && !dejaJoues().some(p => p.b.id === b.id)) : [];
+const autresDispo = () => D ? D.autres.filter(b => !S.sans.includes(ligue(b)) && (!b.t || b.t > now()) && !dejaJoues().some(p => p.b.id === b.id)) : [];
 
 function vMontante() {
   const m = actif(); if (!m) return vDepart();
@@ -149,7 +149,7 @@ function vPalier(m) {
   if (!b) return `<div class="c"><h2 style="margin:0 0 4px">Pas de palier conseillé maintenant</h2><p class="mu">${D.jour !== jourDe(now()) ? 'Les paris du jour arrivent dans la matinée.' : (S.non.length ? 'Plus aucun autre match assez solide à te proposer.' : 'Aucun match à venir n’est assez solide.') + ' Mieux vaut attendre demain que forcer.'}</p>${nA ? `<button class="b g" data-tab="s">Voir les ${nA} autres paris</button>` : ''}</div>`;
   return `<div class="c">${fiche(b, 'Palier ' + (m.p.length + 1))}
     <label for="cote" class="mu pt" style="display:block;margin-top:16px">La cote que tu as sur Betclic</label><div class="ct"><button data-c="-0.01" aria-label="Baisser la cote">−</button><input type="text" id="cote" inputmode="decimal" value="${ct(b.attendue)}" autocomplete="off"><button data-c="0.01" aria-label="Monter la cote">+</button></div>
-    <div class="av" id="avis"></div><button class="b" id="autre" data-non="${esc(b.id)}" hidden>Propose-moi un autre match</button><button class="b" id="jouer" data-id="${esc(b.id)}"></button>${nA ? '<button class="ln" data-tab="s">Choisir un autre match</button>' : ''}</div>`;
+    <div class="av" id="avis"></div><button class="b" id="autre" data-non="${esc(b.id)}" hidden>Propose-moi un autre match</button><button class="b" id="jouer" data-id="${esc(b.id)}"></button><button class="b g" data-act="absent">Pas sur Betclic</button>${nA ? '<button class="ln" data-tab="s">Choisir un autre match</button>' : ''}</div>`;
 }
 function avis() {
   const i = $('#cote'); if (!i) return; const b = D.paliers.concat(D.autres).find(x => x.id === $('#jouer').dataset.id), c = parseFloat(i.value.replace(',', '.')), m = actif(), ok = c >= 1.01 && c < 100;
@@ -187,7 +187,8 @@ function vBilan() {
   <p class="mu pt" style="margin:20px 0">Jouer comporte des risques. Si ça devient trop : Joueurs Info Service, 09 74 75 13 13.</p>`;
 }
 const APPS = [['pronostats', 'PronoStats', 'Foot'], ['pronohockey', 'PronoHockey', 'Hockey'], ['pronobasket', 'PronoBasket', 'Basket'], ['hoopradar', 'HoopRadar', 'Absents NBA et NHL'], ['penaltygames', 'PenaltyGames', 'Penaltys'], ['verybadtour', 'VeryBadTour', 'Badminton'], ['betsuivi', 'BetSuivi', 'Suivi des paris']];
-const vApplis = () => `<h2>Toutes tes applis</h2><p class="mu pt">Relues toutes les heures. Touche une appli pour l'ouvrir.</p><div class="c">${APPS.map(([k, n, s]) => { const x = D && D.sources[k]; return `<a class="ch ap" href="../${k}/"><img src="../${k}/icon-192.png" alt="" onerror="this.outerHTML='<i></i>'"><div><div class="li"><b>${n}</b><span class="pt ${x ? { ok: 'ok', partiel: 'or', erreur: 'ko', ecarte: 'or' }[x.etat] : 'mu'}">${x ? { ok: 'Connectée', partiel: 'En partie', erreur: 'Injoignable', ecarte: 'Lue, pas utilisée' }[x.etat] : k === 'betsuivi' ? 'Raccourci' : '…'}</span></div><div class="mu pt">${s}${x ? ' · ' + esc(x.txt) : ''}</div></div></a>`; }).join('')}</div>`;
+const vApplis = () => `<h2>Toutes tes applis</h2><p class="mu pt">Relues toutes les heures. Touche une appli pour l'ouvrir.</p><div class="c">${APPS.map(([k, n, s]) => { const x = D && D.sources[k]; return `<a class="ch ap" href="../${k}/"><img src="../${k}/icon-192.png" alt="" onerror="this.outerHTML='<i></i>'"><div><div class="li"><b>${n}</b><span class="pt ${x ? { ok: 'ok', partiel: 'or', erreur: 'ko', ecarte: 'or' }[x.etat] : 'mu'}">${x ? { ok: 'Connectée', partiel: 'En partie', erreur: 'Injoignable', ecarte: 'Lue, pas utilisée' }[x.etat] : k === 'betsuivi' ? 'Raccourci' : '…'}</span></div><div class="mu pt">${s}${x ? ' · ' + esc(x.txt) : ''}</div></div></a>`; }).join('')}</div>
+  ${S.sans.length ? `<h2>Championnats écartés</h2><div class="c">${S.sans.map(l => `<div class="ch li"><b>${esc(l)}</b><button class="ln" data-avec="${esc(l)}" style="padding:0">Remettre</button></div>`).join('')}</div>` : ''}`;
 
 function rendre() {
   const i = $('#cote'), foc = i && document.activeElement === i; if (foc) return;   // ne pas effacer la cote en cours de saisie
@@ -223,7 +224,10 @@ document.addEventListener('click', ev => {
   else if (d.mb) { mb = d.mb; rendre(); } else if (d.bu) { S.budget = +d.bu; garder(); rendre(); }
   else if (d.c) { const i = $('#cote'); i.value = ct(Math.max(1.01, (nb(i.value) || 1.4) + +d.c)); avis(); }
   else if (b.id === 'jouer') { const p = D.paliers.concat(D.autres).find(x => x.id === d.id); memo(m); m.p.push({ b: p, cote: r2(nb($('#cote').value)), mise: m.jeu, le: now(), res: null }); choisi = null; garder(); rendre(); scrollTo(0, 0); direct(); }
-  else if (d.non) { S.non = S.non.concat(d.non).slice(-60); choisi = null; $('#cote').blur(); garder(); rendre(); scrollTo(0, 0); }
+  else if (d.act === 'absent') { const p = D.paliers.concat(D.autres).find(x => x.id === $('#jouer').dataset.id); ouvrir(`<h2>Pas sur Betclic ?</h2><p>${esc(p.dom)} – ${esc(p.ext)}, ${esc(ligue(p))}</p><button class="b" data-non="${esc(p.id)}">Remplacer seulement ce match</button><button class="b g" data-sans="${esc(ligue(p))}">Ne plus jamais proposer : ${esc(ligue(p))}</button><button class="b g" data-act="x">Annuler</button>`); }
+  else if (d.sans) { S.sans = S.sans.concat(d.sans); choisi = null; fermer(); garder(); rendre(); scrollTo(0, 0); }
+  else if (d.avec) { S.sans = S.sans.filter(x => x !== d.avec); garder(); rendre(); }
+  else if (d.non) { if ($('#dg').open) fermer(); S.non = S.non.concat(d.non).slice(-60); choisi = null; $('#cote').blur(); garder(); rendre(); scrollTo(0, 0); }
   else if (d.r) d.r === 'cash' ? ouvrir(`<h2>Cash-out</h2><label for="mt">Combien Betclic t'a rendu ?</label><input type="text" id="mt" inputmode="decimal" placeholder="0,00" autocomplete="off" style="margin-top:10px"><button class="b" data-act="cash">Valider</button>`) : regler(d.r);
   else if (d.ret) retirer(+d.ret);
   else if (d.voir) { const p = D.paliers.concat(D.autres).find(x => x.id === d.voir), l = m && !encours(m) && joueAuj() < 2 && !p.res && (!p.t || p.t > now()) && !dejaJoues().some(q => q.b.id === p.id); ouvrir(fiche(p, 'Détail') + (l ? `<button class="b" data-prendre="${esc(p.id)}">Prendre ce pari comme palier</button>` : '') + '<button class="b g" data-act="x">Fermer</button>'); }
